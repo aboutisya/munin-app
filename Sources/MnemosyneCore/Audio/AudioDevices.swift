@@ -126,6 +126,21 @@ public enum AudioDevices {
         return ((try? AudioObject.scalar(id, addr, initial: UInt32(0))) ?? 0) != 0
     }
 
+    /// Какое-то другое приложение сейчас пишет звук с любого входа (идёт звонок).
+    /// В отличие от `isRunningSomewhere`, нас самих не учитывает — годится и во время записи.
+    public static func otherProcessCapturingInput() -> Bool {
+        let list = AudioObject.address(kAudioHardwarePropertyProcessObjectList)
+        let system = AudioObjectID(kAudioObjectSystemObject)
+        guard let processes = try? AudioObject.array(system, list, initial: AudioObjectID(0)) else { return false }
+        let me = getpid()
+        return processes.contains { process in
+            let pid = (try? AudioObject.scalar(process, AudioObject.address(kAudioProcessPropertyPID), initial: pid_t(0))) ?? me
+            guard pid != me else { return false }
+            let running = AudioObject.address(kAudioProcessPropertyIsRunningInput)
+            return ((try? AudioObject.scalar(process, running, initial: UInt32(0))) ?? 0) != 0
+        }
+    }
+
     public static func outputDataSource(_ id: AudioObjectID) -> UInt32? {
         let addr = AudioObject.address(kAudioDevicePropertyDataSource, kAudioObjectPropertyScopeOutput)
         guard AudioObject.has(id, addr) else { return nil }

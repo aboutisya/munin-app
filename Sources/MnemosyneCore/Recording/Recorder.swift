@@ -73,7 +73,7 @@ public final class Recorder {
             && !(phase == .recording && micBusyAtStart)
     }
 
-    /// Микрофон при старте записи уже держало другое приложение (звонок).
+    /// Микрофон при старте записи (или позже, при перезапуске) держало другое приложение (звонок).
     /// Тогда эхоподавление Apple на эту запись не включаем: VPIO рядом с чужим
     /// эхоподавлением падает внутри AudioDSP (повреждение памяти при перенастройке устройства).
     /// У приложения звонка своё эхоподавление, а эхо из динамиков убирает сведение дорожек.
@@ -360,9 +360,17 @@ public final class Recorder {
 
     private func restartMicIfNeeded(force: Bool = false) {
         guard let meWriter else { return }
-        let wanted = MicCapture.Config(
-            device: plannedMic,
-            voiceProcessing: plannedVoiceProcessing && !mic.voiceProcessingUnavailable)
+        var wantsVP = plannedVoiceProcessing && !mic.voiceProcessingUnavailable
+        // Звонок мог начаться или переехать на этот микрофон уже после старта записи
+        // (отключили наушники — приложение звонка перешло на встроенный). Проверка при старте
+        // этого не видит, а включать VPIO рядом со звонком нельзя: падение из-за порчи памяти.
+        if wantsVP, !(mic.active?.voiceProcessing ?? false), AudioDevices.otherProcessCapturingInput() {
+            micBusyAtStart = true
+            wantsVP = false
+            addEvent("Микрофон занят другим приложением (звонок), эхоподавление выключено")
+            Log.audio.info("mic busy elsewhere on restart, voice processing skipped")
+        }
+        let wanted = MicCapture.Config(device: plannedMic, voiceProcessing: wantsVP)
         guard force || !mic.isRunning || wanted.device?.uid != mic.active?.device?.uid || wanted.voiceProcessing != mic.active?.voiceProcessing
         else { return }
         do {
