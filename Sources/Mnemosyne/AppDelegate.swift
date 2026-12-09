@@ -31,11 +31,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Вторая копия (например, из build/ рядом с /Applications) пометила бы чужую
+        // идущую запись как прерванную и писала бы в ту же папку. Уступаем первой.
+        if let first = Self.earlierInstance() {
+            first.activate()
+            exit(0)
+        }
         handleTerminationSignals()
         settings.theme.apply()
         let recorder = Recorder()
         recorder.preferredMicUID = settings.micUID
-        recorder.echoCancellationEnabled = settings.echoCancellation
         recorder.modeOverride = settings.modeOverride
         self.recorder = recorder
         let controller = AppController(recorder: recorder, settings: settings)
@@ -244,6 +249,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         return .terminateLater
     }
+
+    /// Уже запущенная копия с тем же bundle id, стартовавшая раньше нас.
+    private static func earlierInstance() -> NSRunningApplication? {
+        let me = NSRunningApplication.current
+        guard let id = Bundle.main.bundleIdentifier else { return nil }
+        return NSRunningApplication.runningApplications(withBundleIdentifier: id).first { other in
+            guard other.processIdentifier != me.processIdentifier, !other.isTerminated else { return false }
+            switch (other.launchDate, me.launchDate) {
+            case let (theirs?, mine?) where theirs != mine: return theirs < mine
+            default: return other.processIdentifier < me.processIdentifier
+            }
+        }
+    }
 }
 
 /// Настройки записи в UserDefaults.
@@ -256,10 +274,6 @@ final class AppSettings {
         set { defaults.set(newValue, forKey: "micUID") }
     }
 
-    var echoCancellation: Bool {
-        get { defaults.object(forKey: "echoCancellation") as? Bool ?? true }
-        set { defaults.set(newValue, forKey: "echoCancellation") }
-    }
 
     /// Режим, выбранный вручную. `nil` — «Авто» по событию календаря.
     var modeOverride: RecordingMode? {

@@ -74,9 +74,6 @@ final class SettingsModel {
     var micUID: String? {
         didSet { controller.recorder.preferredMicUID = micUID; settings.micUID = micUID }
     }
-    var echo: Bool {
-        didSet { controller.recorder.echoCancellationEnabled = echo; settings.echoCancellation = echo }
-    }
     var launchAtLogin: Bool
     var launchError: String?
 
@@ -121,7 +118,6 @@ final class SettingsModel {
         endReminder = s.endReminderMinutes
         deleteOldAudio = s.deleteOldAudio
         micUID = s.micUID
-        echo = s.echoCancellation
         launchAtLogin = SMAppService.mainApp.status == .enabled
         defaultStyle = s.defaultSummaryStyle
         reloadPeople()
@@ -335,7 +331,6 @@ struct SettingsView: View {
                     Text("Автоматически").tag(String?.none)
                     ForEach(AudioDevices.inputs(), id: \.uid) { d in Text(d.name).tag(Optional(d.uid)) }
                 }
-                Toggle("Эхоподавление, когда звук идёт в динамики", isOn: $model.echo)
             }
 
             Section {

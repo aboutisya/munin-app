@@ -29,14 +29,6 @@ final class PopoverModel {
         }
     }
 
-    var echoCancellation: Bool {
-        get { recorder.echoCancellationEnabled }
-        set {
-            recorder.echoCancellationEnabled = newValue
-            settings.echoCancellation = newValue
-        }
-    }
-
     /// Режим для следующей записи: `nil` — «Авто» по событию.
     var modeOverride: RecordingMode? {
         get { recorder.modeOverride }
@@ -178,7 +170,6 @@ struct PopoverView: View {
                 Text("Авто: по событию").tag(RecordingMode?.none)
                 ForEach(RecordingMode.allCases, id: \.self) { Text($0.uiTitle).tag(Optional($0)) }
             }
-            Toggle("Эхоподавление при динамиках", isOn: $model.echoCancellation)
             if !model.hotKeyAvailable {
                 Text("⌃⌥⌘R занят другим приложением")
             }

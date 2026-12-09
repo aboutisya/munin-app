@@ -22,7 +22,11 @@ public final class Recorder {
 
     /// UID выбранного микрофона. `nil` — автоматически (встроенный MacBook).
     public var preferredMicUID: String?
-    public var echoCancellationEnabled = true
+    /// Эхоподавление Apple (VPIO). Выключено: оно включалось только в звонках, а рядом
+    /// с эхоподавлением приложения звонка VPIO повреждает память и роняет процесс, когда
+    /// звонок захватывает микрофон или меняется устройство. Эхо из динамиков убирает
+    /// `EchoDedup` при сведении дорожек.
+    public var echoCancellationEnabled = false
     /// Режим, выбранный вручную. `nil` — автоматически по событию календаря.
     public var modeOverride: RecordingMode?
     /// Режим текущей (или следующей) записи.
