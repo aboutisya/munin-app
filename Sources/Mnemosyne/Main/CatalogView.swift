@@ -16,7 +16,11 @@ struct CatalogView: View {
         VStack(spacing: 0) {
             HStack {
                 Spacer()
-                ImportMenu(library: library)
+                Button { library.importMenuOpen.toggle() } label: {
+                    Label("Загрузить встречу", systemImage: "square.and.arrow.up")
+                }
+                .buttonStyle(Pill())
+                .help("Прошедшая встреча без записи: TXT, MD, DOCX, VTT, SRT или текст из буфера")
             }
             .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 4)
 
@@ -33,6 +37,16 @@ struct CatalogView: View {
                 .frame(maxWidth: .infinity)
             }
             .scrollIndicators(.automatic)
+        }
+        .overlay(alignment: .topTrailing) {
+            if library.importMenuOpen {
+                ZStack(alignment: .topTrailing) {
+                    // Щелчок мимо карточки закрывает её, как обычное меню.
+                    Color.black.opacity(0.001).onTapGesture { library.importMenuOpen = false }
+                    ImportMenu(library: library) { library.importMenuOpen = false }
+                        .padding(.top, 54).padding(.trailing, 20)
+                }
+            }
         }
         .overlay { if dropTargeted { dropOverlay } }
         .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
@@ -386,25 +400,54 @@ struct CatalogRow: View {
     }
 }
 
-/// «Загрузить встречу»: транскрипт из файла или из буфера обмена.
+/// Карточка «Загрузить встречу», как в макете: пункты с иконкой и подписью, ниже — подсказка про перетаскивание.
 struct ImportMenu: View {
     let library: LibraryModel
+    let close: () -> Void
 
     var body: some View {
-        Menu {
-            Button("Транскрипт из файла…") { pickFile() }
-            Button("Вставить транскрипт из буфера") { paste() }
-                .disabled(NSPasteboard.general.string(forType: .string)?.isEmpty ?? true)
-        } label: {
-            Label("Загрузить встречу", systemImage: "square.and.arrow.up")
-                .font(.system(size: 13))
-                .padding(.horizontal, 14).padding(.vertical, 7)
-                .background(Capsule().fill(Theme.hover))
+        let clipboard = NSPasteboard.general.string(forType: .string)?.isEmpty == false
+        VStack(alignment: .leading, spacing: 1) {
+            item("doc.text", String(localized: "Транскрипт из файла…"), String(localized: "TXT, MD, DOCX, VTT или SRT")) { pickFile() }
+            item("doc.on.clipboard", String(localized: "Транскрипт из буфера"),
+                 clipboard ? String(localized: "Текст встречи, скопированный из звонка") : String(localized: "В буфере нет текста"),
+                 enabled: clipboard) { paste() }
+            item("play.rectangle", String(localized: "Аудио или видео…"), String(localized: "Скоро — пока только транскрипт"), enabled: false) {}
+            Rectangle().fill(Theme.line).frame(height: 1).padding(.horizontal, 4).padding(.vertical, 5)
+            Text("Файл можно перетащить прямо в окно.")
+                .font(.system(size: 11)).foregroundStyle(Theme.sec)
+                .padding(.horizontal, 8).padding(.top, 2).padding(.bottom, 6)
         }
-        .menuStyle(.button).buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .help("Прошедшая встреча без записи: TXT, MD, DOCX, VTT, SRT или текст из буфера")
+        .padding(6)
+        .frame(width: 300, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Theme.win))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.black.opacity(0.12), lineWidth: 0.5))
+        .shadow(color: .black.opacity(0.16), radius: 16, y: 8)
+        .background(Button("") { close() }.keyboardShortcut(.cancelAction).opacity(0))
+    }
+
+    private func item(_ icon: String, _ title: String, _ subtitle: String, enabled: Bool = true,
+                      action: @escaping () -> Void) -> some View {
+        Button {
+            close()
+            action()
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: icon).font(.system(size: 14)).frame(width: 18)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).font(.system(size: 13))
+                    Text(subtitle).font(.system(size: 11)).foregroundStyle(Theme.sec)
+                }
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(enabled ? Theme.ink : Theme.sec)
+            .padding(.horizontal, 8).padding(.vertical, 7)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .hoverHighlight(radius: 6)
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
     }
 
     private func pickFile() {

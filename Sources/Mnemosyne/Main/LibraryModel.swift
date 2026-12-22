@@ -55,6 +55,8 @@ final class LibraryModel {
     var period: Period = .all
     /// Растёт, когда нужно поставить курсор в поиск каталога (⇧⌘F).
     private(set) var searchFocusRequest = 0
+    /// Открыта карточка «Загрузить встречу».
+    var importMenuOpen = false
     /// Транскрипт, который загружают: открыто окно загрузки.
     var importing: ImportModel?
 

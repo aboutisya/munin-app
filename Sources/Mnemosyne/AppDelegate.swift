@@ -202,6 +202,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if tab == "people" { controller.mainWindow.library.section = .people }
                 if tab == "catalog" { controller.mainWindow.library.showCatalog() }
                 if let q = ProcessInfo.processInfo.environment["MNEMOSYNE_QUERY"] { controller.mainWindow.library.query = q }
+                if ProcessInfo.processInfo.environment["MNEMOSYNE_IMPORT_MENU"] != nil { controller.mainWindow.library.importMenuOpen = true }
                 // Окно загрузки транскрипта с этим файлом (для скриншотов).
                 if let path = ProcessInfo.processInfo.environment["MNEMOSYNE_IMPORT_FILE"] {
                     let library = controller.mainWindow.library

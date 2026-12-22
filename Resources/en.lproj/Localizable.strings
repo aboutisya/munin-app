@@ -597,7 +597,6 @@
 "В тексте не нашлось реплик" = "No lines found in the text";
 "В этот день событий нет" = "No events on this day";
 "Все люди" = "All people";
-"Вставить транскрипт из буфера" = "Paste transcript from clipboard";
 "Встреча загружена из транскрипта: звука нет" = "Imported from a transcript: no audio";
 "Всё время" = "All time";
 "Загружено из транскрипта" = "Imported from a transcript";
@@ -651,3 +650,9 @@
 "попадёт в «Люди»" = "goes to People";
 "Видео и аудио пока не загружаются" = "Video and audio can’t be imported yet";
 "Нужен текст встречи: выгрузите транскрипт из сервиса звонков (TXT, DOCX, VTT или SRT) и загрузите его." = "Import the meeting text instead: export the transcript from your call service (TXT, DOCX, VTT or SRT).";
+"Транскрипт из буфера" = "Transcript from clipboard";
+"Текст встречи, скопированный из звонка" = "Meeting text copied from the call";
+"В буфере нет текста" = "No text in the clipboard";
+"Аудио или видео…" = "Audio or video…";
+"Скоро — пока только транскрипт" = "Coming soon — transcripts only for now";
+"Файл можно перетащить прямо в окно." = "You can also drop the file onto the window.";
