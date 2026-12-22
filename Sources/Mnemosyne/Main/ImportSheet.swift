@@ -120,17 +120,20 @@ final class ImportModel: Identifiable {
         directory = PeopleDirectory.load(root: library.store.root)
         myName = directory.me?.name ?? library.controller.settings.myName
         let p = draft.parsed
-        let fileDate = draft.file.flatMap { try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate }
-        startedAt = p.date ?? fileDate.map { $0.addingTimeInterval(-p.duration) } ?? Date().addingTimeInterval(-p.duration)
+        // Даты в файле нет — время неизвестно: ставим «недавно» и событие сами не подбираем.
+        // Дата изменения файла — это время скачивания, а не встречи.
+        let fallback = Date(timeIntervalSince1970: (Date().addingTimeInterval(-p.duration).timeIntervalSince1970 / 300).rounded(.down) * 300)
+        startedAt = p.date ?? fallback
         title = p.title ?? Self.title(from: draft.file)
         project = library.projectFilter
         language = Self.language(of: draft.text, fallback: library.controller.settings.language)
         ownerAbsent = true
         loadEvents()
-        if let best = Self.bestEvent(events, start: startedAt, duration: p.duration, title: title) {
+        if p.date != nil, let best = Self.bestEvent(events, start: startedAt, duration: p.duration, title: title) {
             event = best
             eventAutoMatched = true
-            if p.date == nil || Calendar.current.component(.hour, from: startedAt) == 0 { startedAt = best.start }
+            // В файле была только дата — время берём у события.
+            if !Self.hasTime(startedAt) { startedAt = best.start }
             if title.isEmpty { title = best.title }
         }
         if title.isEmpty { title = MeetingStore.defaultTitle }
@@ -164,7 +167,10 @@ final class ImportModel: Identifiable {
     func loadEvents() {
         let cal = Calendar.current
         let day = cal.startOfDay(for: startedAt)
-        events = library.controller.calendar.events(from: day, to: day.addingTimeInterval(86400)).sorted { $0.start < $1.start }
+        // События на весь день и многочасовые — это напоминания и дедлайны, а не встречи.
+        events = library.controller.calendar.events(from: day, to: day.addingTimeInterval(86400))
+            .filter { !$0.isAllDay && $0.end.timeIntervalSince($0.start) <= 8 * 3600 && $0.myStatus != .declined }
+            .sorted { $0.start < $1.start }
     }
 
     func choose(_ e: CalendarEventInfo?) {
@@ -182,8 +188,7 @@ final class ImportModel: Identifiable {
     /// Событие, которое пересекается с временем встречи сильнее всех; иначе — с тем же названием в этот день.
     static func bestEvent(_ events: [CalendarEventInfo], start: Date, duration: Double, title: String) -> CalendarEventInfo? {
         let end = start.addingTimeInterval(max(duration, 60))
-        let hasTime = Calendar.current.component(.hour, from: start) != 0 || Calendar.current.component(.minute, from: start) != 0
-        if hasTime {
+        if hasTime(start) {
             let scored = events.map { e in (e, min(e.end, end).timeIntervalSince(max(e.start, start))) }.filter { $0.1 > 0 }
             if let best = scored.max(by: { $0.1 < $1.1 }) { return best.0 }
         }
@@ -193,6 +198,11 @@ final class ImportModel: Identifiable {
             let et = e.title.lowercased()
             return !et.isEmpty && (t.contains(et) || et.contains(t))
         }
+    }
+
+    static func hasTime(_ d: Date) -> Bool {
+        let c = Calendar.current.dateComponents([.hour, .minute], from: d)
+        return c.hour != 0 || c.minute != 0
     }
 
     // MARK: - Говорящие
@@ -356,7 +366,8 @@ struct ImportSheet: View {
             }
         }
         .padding(24)
-        .frame(width: 580)
+        .frame(width: 580, alignment: .leading)
+        .clipped()
         .background(Theme.win)
         .foregroundStyle(Theme.ink)
     }
@@ -418,7 +429,8 @@ struct ImportSheet: View {
     private func capsule(_ icon: String?, _ text: String, dim: Bool = false) -> some View {
         HStack(spacing: 5) {
             if let icon { Image(systemName: icon).font(.system(size: 11)) }
-            Text(text).lineLimit(1)
+            // Длинное название события не должно растягивать окно.
+            Text(text).lineLimit(1).truncationMode(.tail).frame(maxWidth: 340, alignment: .leading)
             Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold)).foregroundStyle(Theme.sec)
         }
         .font(.system(size: 12))
@@ -495,7 +507,7 @@ struct ImportSheet: View {
                     if let c = model.choices[name], c != .unknown {
                         Avatar(name: c == .me ? "Я" : model.label(c), size: 20)
                     }
-                    Text(model.label(model.choices[name])).lineLimit(1)
+                    Text(model.label(model.choices[name])).lineLimit(1).frame(maxWidth: 220, alignment: .leading)
                     Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold)).foregroundStyle(Theme.sec)
                 }
                 .font(.system(size: 13))
