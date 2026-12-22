@@ -91,7 +91,9 @@ struct TranscriptTab: View {
             }
             .frame(height: 32)
 
-            Text(player.unavailable ? "Аудио удалено" : "\(TranscriptMarkdown.timestamp(player.current).dropFirstHours) / \(TranscriptMarkdown.timestamp(player.duration).dropFirstHours)")
+            Text(detail.meta.tracks.isEmpty ? "Без звука — загружено из транскрипта"
+                 : player.unavailable ? "Аудио удалено" : "\(TranscriptMarkdown.timestamp(player.current).dropFirstHours) / \(TranscriptMarkdown.timestamp(player.duration).dropFirstHours)")
+                .lineLimit(1)
                 .font(Theme.mono).foregroundStyle(Theme.sec)
 
             Button { searching.toggle() } label: {
@@ -112,7 +114,7 @@ struct TranscriptTab: View {
             HStack(alignment: .firstTextBaseline, spacing: 20) {
                 Text(TranscriptMarkdown.timestamp(u.start).dropFirstHours)
                     .font(Theme.mono).foregroundStyle(Theme.sec)
-                    .frame(width: 56, alignment: .leading)
+                    .lineLimit(1).fixedSize().frame(minWidth: 56, alignment: .leading)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(t.speaker(u.speaker)?.label ?? u.speaker).font(.system(size: 13, weight: .semibold))
                     Text(u.text).font(.system(size: 15)).lineSpacing(4)

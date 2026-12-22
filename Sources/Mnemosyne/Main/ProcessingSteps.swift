@@ -4,7 +4,14 @@ import SwiftUI
 /// Где сейчас встреча на пути «сохранение → распознавание → разбор → публичное».
 /// `nil` — обработка не идёт (готово, ошибка, анализ отключён или идёт запись).
 enum ProcessingStage: Int, CaseIterable {
-    case saving, transcribing, analyzing, publicSummary
+    /// Загруженный транскрипт: вместо сохранения и распознавания — чтение файла (всегда уже готово).
+    case reading = -1
+    case saving = 0, transcribing, analyzing, publicSummary
+
+    /// Этапы, которые проходит эта встреча.
+    static func stages(for m: MeetingMeta) -> [ProcessingStage] {
+        m.source != nil ? [.reading, .analyzing, .publicSummary] : [.saving, .transcribing, .analyzing, .publicSummary]
+    }
 
     @MainActor
     static func of(_ m: MeetingMeta, controller: AppController) -> ProcessingStage? {
@@ -20,6 +27,7 @@ enum ProcessingStage: Int, CaseIterable {
 
     var title: String {
         switch self {
+        case .reading: String(localized: "Чтение транскрипта")
         case .saving: String(localized: "Сохранение записи")
         case .transcribing: String(localized: "Распознавание речи")
         case .analyzing: String(localized: "Разбор встречи в Claude")
@@ -30,6 +38,7 @@ enum ProcessingStage: Int, CaseIterable {
     /// Ключ шага в `meta.steps`: по нему берём время начала.
     var stepKey: String? {
         switch self {
+        case .reading: "import"
         case .saving: nil
         case .transcribing: "transcribe"
         case .analyzing: "analyze"
@@ -42,6 +51,7 @@ enum ProcessingStage: Int, CaseIterable {
     static func listLabel(_ m: MeetingMeta, controller: AppController) -> String? {
         guard let stage = of(m, controller: controller) else { return nil }
         switch stage {
+        case .reading: return nil
         case .saving: return String(localized: "сохраняется")
         case .transcribing: return controller.queue.current?.id == m.id ? String(localized: "распознаётся") : String(localized: "в очереди")
         case .analyzing:
@@ -66,7 +76,7 @@ struct ProcessingSteps: View {
                 Spacer()
                 Text("идёт в фоне").font(.system(size: 12)).foregroundStyle(Theme.sec)
             }
-            ForEach(ProcessingStage.allCases, id: \.self) { s in row(s) }
+            ForEach(ProcessingStage.stages(for: meta), id: \.self) { s in row(s) }
         }
         .padding(.horizontal, 20).padding(.vertical, 18)
         .background(RoundedRectangle(cornerRadius: 12).fill(Theme.side))
@@ -96,7 +106,9 @@ struct ProcessingSteps: View {
                         }
                     }
                 }
-                if s == stage, let hint = hint(s) {
+                if s == .reading, let hint = readingHint {
+                    Text(hint).font(.system(size: 13)).foregroundStyle(Theme.sec)
+                } else if s == stage, let hint = hint(s) {
                     Text(hint).font(.system(size: 13)).foregroundStyle(Theme.sec)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -105,9 +117,19 @@ struct ProcessingSteps: View {
         .font(.system(size: 15))
     }
 
+    /// «812 реплик, 5 говорящих» — под строкой «Чтение транскрипта».
+    private var readingHint: String? {
+        guard let t = library.detail?.transcript, library.detail?.meta.id == meta.id else { return nil }
+        let lines = plural(t.utterances.count, ru: ("реплика", "реплики", "реплик"), en: ("line", "lines"))
+        let n = t.speakers.count
+        return lines + ", " + plural(n, ru: ("говорящий", "говорящих", "говорящих"), en: ("speaker", "speakers"))
+    }
+
     private func hint(_ s: ProcessingStage) -> String? {
         let c = library.controller
         switch s {
+        case .reading:
+            return nil
         case .saving:
             return String(localized: "Сохраняем аудио. Окно можно закрыть: обработка пойдёт в фоне.")
         case .transcribing:

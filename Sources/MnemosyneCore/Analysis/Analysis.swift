@@ -171,7 +171,15 @@ public enum AnalysisInput {
         lines.append("- Название: \(meta.title)")
         lines.append("- Дата: \(df.string(from: meta.startedAt))")
         if let d = meta.durationSeconds { lines.append("- Длительность: \(Format.duration(d))") }
-        lines.append("- Режим: \(meta.mode.title.lowercased())")
+        if let source = meta.source {
+            // Только у загруженных встреч: хэши записанных не меняются.
+            lines.append("- Источник: транскрипт из файла, загружен вручную; звука нет, время реплик может быть примерным")
+            if source.ownerAbsent == true {
+                lines.append("- Владельца записи на встрече не было, спикера «Я» нет. Разбирай со стороны: задачи с исполнителем «Я» — только если владельцу явно что-то поручили или назвали по имени; фидбек по речи владельца оставь пустым.")
+            }
+        } else {
+            lines.append("- Режим: \(meta.mode.title.lowercased())")
+        }
         if let e = meta.event {
             lines.append("- Событие календаря: \(e.title)")
             if let loc = e.location?.nilIfEmpty { lines.append("- Место: \(loc)") }

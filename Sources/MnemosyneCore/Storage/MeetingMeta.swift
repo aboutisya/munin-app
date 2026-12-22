@@ -144,6 +144,8 @@ public struct MeetingMeta: Codable, Equatable, Sendable {
     public var summaryStyle: String?
     /// Язык распознавания этой встречи (`ru`, `en`, `auto`); `nil` — из настроек.
     public var language: String?
+    /// Встреча не записана в приложении, а загружена из файла (транскрипт).
+    public var source: MeetingSource?
 
     public init(id: UUID = UUID(), title: String, startedAt: Date, mode: RecordingMode) {
         self.id = id

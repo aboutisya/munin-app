@@ -45,7 +45,41 @@ final class LibraryModel {
     private(set) var tasks: [TaskItem] = []
     var query = "" { didSet { runSearch() } }
     private(set) var hits: [SearchIndex.Hit]?
+    /// Открытая встреча; `nil` — каталог всех встреч.
     var selectedId: UUID? { didSet { if oldValue != selectedId { loadDetail() } } }
+    /// Откуда открыли карточку: «Назад» вернёт туда («Задачи», «Люди»); `nil` — в каталог.
+    private(set) var backSection: Section?
+    /// Фильтр каталога по человеку (имя участника).
+    var personFilter: String?
+    /// Фильтр каталога по времени.
+    var period: Period = .all
+    /// Растёт, когда нужно поставить курсор в поиск каталога (⇧⌘F).
+    private(set) var searchFocusRequest = 0
+    /// Транскрипт, который загружают: открыто окно загрузки.
+    var importing: ImportModel?
+
+    enum Period: String, CaseIterable, Identifiable {
+        case all, week, month, quarter, year
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .all: String(localized: "Всё время")
+            case .week: String(localized: "Последние 7 дней")
+            case .month: String(localized: "Последние 30 дней")
+            case .quarter: String(localized: "Последние 3 месяца")
+            case .year: String(localized: "Последний год")
+            }
+        }
+        var days: Int? {
+            switch self {
+            case .all: nil
+            case .week: 7
+            case .month: 30
+            case .quarter: 91
+            case .year: 365
+            }
+        }
+    }
     var tab: Tab = .summary
     private(set) var detail: MeetingDetail?
     /// Справочник тегов; перечитывается вместе со списком, чтобы правки из настроек появлялись сами.
@@ -59,8 +93,8 @@ final class LibraryModel {
         didSet {
             controller.targetProject = projectFilter
             if projectFilter != nil { section = .meetings }
-            if let id = selectedId, let first = groups.first?.items.first,
-               !groups.contains(where: { $0.items.contains { $0.id == id } }) { selectedId = first.id }
+            // Проект открывается каталогом его встреч.
+            if oldValue != projectFilter { showCatalog() }
         }
     }
 
@@ -112,27 +146,108 @@ final class LibraryModel {
         items = list
         loadTasks()
         loadPeople()
-        if selectedId == nil { selectedId = items.first?.id } else { refreshDetail() }
+        if let id = selectedId, !items.contains(where: { $0.id == id }) { selectedId = nil } else { refreshDetail() }
         let index = self.index, store = self.store
         Task.detached { index?.sync(store: store) }
     }
 
-    /// Встречи, отфильтрованные поиском, сгруппированные «Сегодня / Эта неделя / Ранее».
-    var groups: [(title: String, items: [Item])] {
+    /// Встречи каталога после поиска и фильтров; при поиске — в порядке релевантности.
+    var visible: [Item] {
         let found = hits.map { hits in hits.compactMap { h in items.first { $0.id == h.id } } } ?? items
-        let visible = found.filter {
-            TagDirectory.matches($0.meta.tags, selected: tagFilter) && (projectFilter == nil || $0.meta.project == projectFilter)
+        let since = period.days.map { Calendar.current.date(byAdding: .day, value: -$0, to: Date()) ?? .distantPast }
+        return found.filter { item in
+            TagDirectory.matches(item.meta.tags, selected: tagFilter)
+                && (projectFilter == nil || item.meta.project == projectFilter)
+                && (since == nil || item.meta.startedAt >= since!)
+                && (personFilter == nil || Self.names(item.meta).contains(personFilter!))
         }
-        if hits != nil { return [(String(localized: "Найдено"), visible)] }
+    }
+
+    /// Группы каталога: «Сегодня», «Вчера», «На этой неделе», дальше по месяцам.
+    /// При поиске — «В названии» и «В тексте встреч».
+    var groups: [(title: String, items: [Item])] {
+        let list = visible
+        if hits != nil {
+            let inTitle = list.filter { SearchIndex.titleMatches(query: query, title: $0.meta.title) }
+            let inText = list.filter { !SearchIndex.titleMatches(query: query, title: $0.meta.title) }
+            return [(String(localized: "В названии"), inTitle), (String(localized: "В тексте встреч"), inText)].filter { !$0.1.isEmpty }
+        }
         let cal = Calendar.current
         let now = Date()
-        var today: [Item] = [], week: [Item] = [], earlier: [Item] = []
-        for item in visible {
-            if cal.isDateInToday(item.meta.startedAt) { today.append(item) }
-            else if let d = cal.dateComponents([.day], from: item.meta.startedAt, to: now).day, d < 7 { week.append(item) }
-            else { earlier.append(item) }
+        var result: [(title: String, items: [Item])] = []
+        func add(_ title: String, _ item: Item) {
+            if result.last?.title == title { result[result.count - 1].items.append(item) } else { result.append((title, [item])) }
         }
-        return [(String(localized: "Сегодня"), today), (String(localized: "Эта неделя"), week), (String(localized: "Ранее"), earlier)].filter { !$0.1.isEmpty }
+        let weekAgo = cal.date(byAdding: .day, value: -7, to: cal.startOfDay(for: now)) ?? now
+        for item in list {
+            let d = item.meta.startedAt
+            if cal.isDateInToday(d) { add(String(localized: "Сегодня"), item) }
+            else if cal.isDateInYesterday(d) { add(String(localized: "Вчера"), item) }
+            else if d >= weekAgo { add(String(localized: "На этой неделе"), item) }
+            else { add(Self.monthTitle(d, now: now), item) }
+        }
+        return result
+    }
+
+    /// «Декабрь», «Ноябрь 2025».
+    static func monthTitle(_ d: Date, now: Date = Date()) -> String {
+        let sameYear = Calendar.current.isDate(d, equalTo: now, toGranularity: .year)
+        let style = sameYear ? Date.FormatStyle().month(.wide) : Date.FormatStyle().month(.wide).year()
+        let raw = d.formatted(style.locale(UILanguage.locale))
+        // «декабрь» в именительном: форматтер без дня даёт standalone-форму.
+        return raw.prefix(1).uppercased() + raw.dropFirst()
+    }
+
+    /// Имена людей встречи для фильтра «Люди»: участники события, кроме меня.
+    static func names(_ m: MeetingMeta) -> [String] {
+        (m.participants ?? []).filter { !$0.isMe }.map(\.displayName)
+    }
+
+    /// Люди для фильтра — по числу встреч.
+    var peopleChoices: [String] {
+        var counts: [String: Int] = [:]
+        for item in items { for n in Set(Self.names(item.meta)) { counts[n, default: 0] += 1 } }
+        return counts.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key.localizedStandardCompare($1.key) == .orderedAscending }.map(\.key)
+    }
+
+    var hasFilters: Bool { !tagFilter.isEmpty || personFilter != nil || period != .all }
+
+    func resetFilters() {
+        tagFilter = []
+        personFilter = nil
+        period = .all
+    }
+
+    // MARK: - Каталог и «Назад»
+
+    /// Закрыть карточку и показать каталог (поиск, фильтры и прокрутка остаются).
+    func showCatalog() {
+        player.pause()
+        selectedId = nil
+        backSection = nil
+    }
+
+    /// «Назад» из карточки: туда, откуда её открыли.
+    func goBack() {
+        let target = backSection
+        showCatalog()
+        if let target { section = target }
+    }
+
+    /// Подпись кнопки «Назад».
+    var backTitle: String {
+        switch backSection {
+        case .tasks: String(localized: "Задачи")
+        case .people: String(localized: "Люди")
+        default: projectFilter.flatMap { projectDirectory.project($0)?.name } ?? String(localized: "Встречи")
+        }
+    }
+
+    /// ⇧⌘F: каталог с курсором в поиске.
+    func focusSearch() {
+        if section != .meetings { section = .meetings }
+        if selectedId != nil { showCatalog() }
+        searchFocusRequest += 1
     }
 
     func tags(of item: Item) -> [MeetingTag] { tagDirectory.tags(for: item.meta.tags) }
@@ -145,10 +260,15 @@ final class LibraryModel {
 
     func project(of meta: MeetingMeta) -> MeetingProject? { projectDirectory.project(meta.project) }
 
-    /// Создать проект и сразу открыть его. Если передана встреча — перенести её туда.
+    /// Создать проект и открыть его. Если передана встреча — только перенести её туда, карточка остаётся открытой.
     func addProject(named name: String, moving meeting: UUID? = nil) {
         guard let p = try? store.addProject(named: name) else { return }
-        if let meeting { try? store.setProject(p.id, meeting: meeting) }
+        if let meeting {
+            // Из карточки встречи: переносим и остаёмся в карточке.
+            try? store.setProject(p.id, meeting: meeting)
+            refresh()
+            return
+        }
         refresh()
         projectFilter = p.id
     }
@@ -176,7 +296,7 @@ final class LibraryModel {
         refresh()
     }
 
-    /// Спросить и переместить папку встречи в Корзину. Выбор переходит на соседнюю встречу.
+    /// Спросить и переместить папку встречи в Корзину. Открытая карточка закрывается — назад в каталог.
     func confirmDelete(_ id: UUID) {
         guard let item = items.first(where: { $0.id == id }) else { return }
         let alert = NSAlert()
@@ -186,15 +306,11 @@ final class LibraryModel {
         alert.addButton(withTitle: String(localized: "Отмена"))
         alert.buttons.first?.hasDestructiveAction = true
         guard alert.runModal() == .alertFirstButtonReturn else { return }
-        let visible = groups.flatMap(\.items)
-        let next = visible.firstIndex(where: { $0.id == id }).flatMap { i in
-            visible.indices.contains(i + 1) ? visible[i + 1].id : (i > 0 ? visible[i - 1].id : nil)
-        }
         if selectedId == id { player.unload() }
         let folder = store.locate(id: id) ?? item.folder
         NSWorkspace.shared.recycle([folder]) { @Sendable _, _ in
             Task { @MainActor in
-                if self.selectedId == id { self.selectedId = next }
+                if self.selectedId == id { self.showCatalog() }
                 self.refresh()
             }
         }
@@ -415,9 +531,11 @@ final class LibraryModel {
 
     var myOpenTasks: Int { tasks.filter { $0.mine && !$0.done }.count }
 
-    func openMeeting(_ id: UUID, tab: Tab = .summary) {
+    func openMeeting(_ id: UUID, tab: Tab? = nil) {
+        let from = section
         section = .meetings
         select(id, tab: tab)
+        backSection = from == .meetings ? nil : from
     }
 
     // MARK: - Деталь
@@ -504,7 +622,7 @@ struct MeetingDetail {
 
     /// Все люди встречи для аватаров: я, участники события, названные спикеры.
     var people: [String] {
-        var names = [String(localized: "Я")]
+        var names = meta.source?.ownerAbsent == true ? [] : [String(localized: "Я")]
         for p in meta.participants ?? [] where !p.isMe { names.append(p.displayName) }
         for s in transcript?.speakers ?? [] where s.id != "me" && s.nameSource != "generic" && !names.contains(s.label) {
             names.append(s.label)

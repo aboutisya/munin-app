@@ -15,7 +15,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     func show(meeting id: UUID? = nil, tab: LibraryModel.Tab? = nil) {
         if window == nil { makeWindow() }
         library.reload()
-        if let id { library.select(id, tab: tab) } else if let tab { library.tab = tab }
+        if let id { library.openMeeting(id, tab: tab) } else if let tab { library.tab = tab }
         library.startWatching()
         NSApp.setActivationPolicy(.regular)
         NSApp.activate()

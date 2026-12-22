@@ -88,6 +88,14 @@ public final class SearchIndex: @unchecked Sendable {
         }
     }
 
+    /// Все слова запроса — начала слов названия, как в поиске FTS: «оплат» найдёт «Синк по оплате».
+    public static func titleMatches(query: String, title: String) -> Bool {
+        let q = HallucinationFilter.normalize(query).split(separator: " ")
+        guard !q.isEmpty else { return false }
+        let words = HallucinationFilter.normalize(title).split(separator: " ")
+        return q.allSatisfy { part in words.contains { $0.hasPrefix(part) } }
+    }
+
     // MARK: - Подготовка текста
 
     static func matchExpression(_ query: String) -> String? {

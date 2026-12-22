@@ -200,6 +200,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 controller.openMain(meeting: meeting, tab: LibraryModel.Tab.allCases.first { "\($0)" == tab })
                 if tab == "tasks" { controller.mainWindow.library.section = .tasks }
                 if tab == "people" { controller.mainWindow.library.section = .people }
+                if tab == "catalog" { controller.mainWindow.library.showCatalog() }
+                if let q = ProcessInfo.processInfo.environment["MNEMOSYNE_QUERY"] { controller.mainWindow.library.query = q }
+                // Окно загрузки транскрипта с этим файлом (для скриншотов).
+                if let path = ProcessInfo.processInfo.environment["MNEMOSYNE_IMPORT_FILE"] {
+                    let library = controller.mainWindow.library
+                    library.beginImport(url: URL(fileURLWithPath: path))
+                    // Сразу «Разобрать»: сквозная проверка загрузки и анализа.
+                    if ProcessInfo.processInfo.environment["MNEMOSYNE_IMPORT_COMMIT"] != nil, let model = library.importing {
+                        if model.commit() { library.importing = nil }
+                    }
+                }
             }
             if recovered > 0 { statusBar.notice = String(localized: "Восстановлено прерванных записей: \(recovered)") }
             if !controller.settings.onboardingDone, ProcessInfo.processInfo.environment["MNEMOSYNE_OPEN_MAIN"] == nil {

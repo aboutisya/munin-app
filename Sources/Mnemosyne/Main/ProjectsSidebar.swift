@@ -58,9 +58,17 @@ struct ProjectsSection: View {
     }
 
     private func row(_ p: MeetingProject) -> some View {
-        let on = library.projectFilter == p.id
+        let on = library.section == .meetings && library.projectFilter == p.id
         let count = library.count(in: p.id)
-        return Button { library.projectFilter = on ? nil : p.id } label: {
+        return Button {
+            // Проект открывается каталогом своих встреч; повторный щелчок — из карточки обратно в каталог.
+            if library.projectFilter == p.id {
+                library.section = .meetings
+                library.showCatalog()
+            } else {
+                library.projectFilter = p.id
+            }
+        } label: {
             HStack(spacing: 8) {
                 Image(systemName: on ? "folder.fill" : "folder").font(.system(size: 13)).foregroundStyle(Theme.sec)
                     .frame(width: 16)

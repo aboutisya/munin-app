@@ -97,8 +97,11 @@ final class AppController {
     }
 
     func launch() async {
-        await calendar.requestAccess()
-        await notifications.requestAuthorization()
+        // Отладочная копия для скриншотов: без системных запросов доступа к календарю и уведомлениям.
+        if ProcessInfo.processInfo.environment["MNEMOSYNE_NO_PERMISSIONS"] == nil {
+            await calendar.requestAccess()
+            await notifications.requestAuthorization()
+        }
         refreshCandidates()
         let today = Calendar.current.startOfDay(for: Date())
         let events = calendar.events(from: today, to: today.addingTimeInterval(7 * 86400))

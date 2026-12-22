@@ -68,11 +68,12 @@ struct Timestamp: View {
 /// Кружок с инициалами.
 struct Avatar: View {
     let name: String
+    var size: CGFloat = 28
     var body: some View {
         Text(Avatar.initials(name))
-            .font(.system(size: 11, weight: .semibold))
+            .font(.system(size: size * 0.39, weight: .semibold))
             .foregroundStyle(Theme.sec)
-            .frame(width: 28, height: 28)
+            .frame(width: size, height: size)
             .background(Circle().fill(Theme.hover))
             .overlay(Circle().strokeBorder(Theme.win, lineWidth: 2))
     }

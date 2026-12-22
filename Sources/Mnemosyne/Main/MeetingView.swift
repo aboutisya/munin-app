@@ -43,6 +43,7 @@ struct MeetingView: View {
 
     private var topBar: some View {
         HStack(spacing: 8) {
+            BackButton(title: library.backTitle) { library.goBack() }
             Spacer()
             Button {
                 withAnimation(.easeOut(duration: 0.15)) { copySummary() }
@@ -170,6 +171,15 @@ struct MeetingView: View {
                 if let code = detail.transcript?.language {
                     languageMenu(code)
                 }
+                if let source = detail.meta.source {
+                    HStack(spacing: 6) {
+                        Image(systemName: "doc.text").font(.system(size: 12))
+                        Text(source.ownerAbsent == true ? String(localized: "Из транскрипта · меня не было") : String(localized: "Из транскрипта"))
+                            .lineLimit(1)
+                    }
+                    .font(.system(size: 13)).foregroundStyle(Theme.sec)
+                    .help(source.file.map { String(localized: "Загружено из файла «\($0)» — он лежит во вкладке «Приложения»") } ?? "")
+                }
             }
 
             tagsRow
@@ -190,7 +200,7 @@ struct MeetingView: View {
     private func languageMenu(_ code: String) -> some View {
         let m = detail.meta
         let detected = (m.language ?? library.controller.settings.language) == MeetingLanguage.auto
-        let canRedo = m.audioDeletedAt == nil && ProcessingStage.of(m, controller: library.controller) == nil
+        let canRedo = m.audioDeletedAt == nil && !m.tracks.isEmpty && ProcessingStage.of(m, controller: library.controller) == nil
         return Menu {
             Section("Распознать заново") {
                 Button("На русском") { retranscribeTo = "ru" }
@@ -208,7 +218,7 @@ struct MeetingView: View {
         .menuIndicator(canRedo ? .visible : .hidden)
         .fixedSize()
         .disabled(!canRedo)
-        .help(m.audioDeletedAt != nil ? "Аудио удалено — распознать заново нельзя" : "Язык встречи")
+        .help(m.tracks.isEmpty ? "Встреча загружена из транскрипта: звука нет" : m.audioDeletedAt != nil ? "Аудио удалено — распознать заново нельзя" : "Язык встречи")
         .alert(retranscribeTitle,
                isPresented: Binding(get: { retranscribeTo != nil }, set: { if !$0 { retranscribeTo = nil } })) {
             Button("Отмена", role: .cancel) { retranscribeTo = nil }
@@ -381,5 +391,32 @@ struct TabStyle: ButtonStyle {
                 .brightness(hovering ? -0.15 : 0)
                 .onHover { hovering = $0 }
         }
+    }
+}
+
+/// «‹ Встречи» в карточке: назад в каталог (или в «Задачи», «Люди» — откуда открыли). ⌘[ — то же.
+struct BackButton: View {
+    let title: String
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: "chevron.left").font(.system(size: 11, weight: .semibold))
+                Text(title).lineLimit(1)
+            }
+            .font(.system(size: 13))
+            .foregroundStyle(hovering ? Theme.ink : Theme.sec)
+            .padding(.leading, 8).padding(.trailing, 12).padding(.vertical, 6)
+            .background(Capsule().fill(hovering ? Theme.hover : .clear))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .animation(.easeOut(duration: 0.12), value: hovering)
+        .keyboardShortcut("[", modifiers: .command)
+        .help("Назад к списку (⌘[)")
+        .accessibilityLabel("Назад: \(title)")
     }
 }
